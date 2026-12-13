@@ -1,7 +1,7 @@
 """CI smoke: tap the real Android Live TV route and observe decoded pixels."""
 import functools
+from collections import Counter
 import http.server
-import io
 import os
 import pathlib
 import re
@@ -47,20 +47,43 @@ def tap(text, *, click=True):
         time.sleep(0.5)
     raise RuntimeError("UI not found: " + text)
 
-def center_color():
+def observed_media():
+    # Only publish fixed labels/numbers from the test-only app instrumentation.
+    log = adb("logcat", "-d", "-s", "PurpleQa:I", "*:S")
+    return re.findall(r"PURPLE_QA_(?:BOUNDS=-?\d+,-?\d+,\d+,\d+|MEDIA_SIZE=\d+,\d+|STATE=\d+,\d+,[01]|ERROR=-?\d+,-?\d+)", log)
+
+def colour_grid(bounds):
     src = adb("exec-out", "screencap", "-p", binary=True)
+    if len(src) < 24 or src[:8] != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("Expected screenshot PNG")
+    w, h = int.from_bytes(src[16:20], "big"), int.from_bytes(src[20:24], "big")
+    cols, rows = 18, 32
     measured = subprocess.run([
       "ffmpeg", "-hide_banner", "-loglevel", "error", "-threads", "1", "-i", "pipe:0",
-      "-vf", "crop=24:24:(iw-24)/2:(ih-24)/2,scale=1:1",
-      "-frames:v", "1", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"
+      "-vf", f"scale={cols}:{rows}:flags=area", "-frames:v", "1", "-threads", "1",
+      "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"
     ], input=src, check=True, timeout=8, capture_output=True).stdout
-    if len(measured) != 3:
-        raise RuntimeError("Unexpected RGB sample")
-    top = max(measured)
-    winner = measured.index(top)
-    if top >= 160 and all(measured[i] <= 65 for i in range(3) if i != winner):
-        return "RGB"[winner]
-    return None
+    if len(measured) != 3 * cols * rows:
+        raise RuntimeError("Unexpected RGB grid length")
+    full, inside = Counter(), Counter()
+    for i in range(cols * rows):
+        rgb = measured[3*i:3*i+3]
+        hi = max(rgb)
+        lo = sorted(rgb)[1]
+        if hi < 135 or hi - lo < 95 or lo > 100:
+            continue
+        color = "RGB"[rgb.index(hi)]
+        full[color] += 1
+        x = (i % cols + 0.5) * w / cols
+        y = (i // cols + 0.5) * h / rows
+        if bounds and bounds[0] <= x < bounds[0]+bounds[2] and bounds[1] <= y < bounds[1]+bounds[3]:
+            inside[color] += 1
+    if bounds:
+        dominant = [c for c in "RGB" if inside[c] >= 6]
+        color = dominant[0] if len(dominant) == 1 else None
+    else:
+        color = None
+    return color, full, inside
 
 def smoke():
     apk = sys.argv[2]
@@ -73,12 +96,25 @@ def smoke():
         tap("Owned HLS   ·   1")
         tap("Colour player fixture")
         seen = []
+        bounds = None
+        events = []
+        grid_max = Counter()
+        in_max = Counter()
         until = time.monotonic() + 32
         while time.monotonic() < until and len(seen) < 2:
-            color = center_color()
+            events = observed_media()
+            located = [entry.split("=")[1] for entry in events if entry.startswith("PURPLE_QA_BOUNDS=")]
+            if located:
+                bounds = tuple(map(int, located[-1].split(",")))
+            color, full, inside = colour_grid(bounds)
+            for channel in "RGB":
+                grid_max[channel] = max(grid_max[channel], full[channel])
+                in_max[channel] = max(in_max[channel], inside[channel])
             if color and color not in seen:
                 seen.append(color)
             time.sleep(0.35)
+        print("PURPLE_HLS_MEDIA=" + " ".join(events[-18:]), flush=True)
+        print(f"PURPLE_HLS_GRID_PEAK full={dict(grid_max)} active={dict(in_max)}", flush=True)
         print("PURPLE_HLS_VISUAL_STATES=" + "".join(seen), flush=True)
         if len(seen) < 2:
             raise AssertionError("Did not observe two different synthetic video frames")

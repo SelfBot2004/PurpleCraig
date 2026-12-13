@@ -38,3 +38,5 @@ printf '%s\n' '#EXTM3U' '#EXTINF:-1 group-title="Owned HLS",Colour player fixtur
   -threads 1 -c:v libx264 -profile:v baseline -pix_fmt yuv420p -g 12 -keyint_min 12 -sc_threshold 0 \
   -hls_time 1 -hls_list_size 0 -hls_segment_filename 'frame%03d.ts' synthetic.m3u8
 )
+
+python3 scripts/inject-owned-hls-debug.py

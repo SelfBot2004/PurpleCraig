@@ -177,24 +177,8 @@ public class Home extends Activity {
     void live() {
         screen("Live TV");
         try(BufferedReader reader = new BufferedReader(new InputStreamReader(getAssets().open("live.m3u")))) {
-            Map<String,Map<String,String>> groups = new LinkedHashMap<>();
-            String name = null, group = "Other";
-            for(String line; (line=reader.readLine())!=null;) {
-                if(line.startsWith("#EXTINF:")) {
-                    name = line.substring(line.indexOf(',')+1);
-                    String key = "group-title=\"";
-                    int pos = line.indexOf(key);
-                    if(pos>=0) {
-                        int start = pos+key.length();
-                        group = line.substring(start,line.indexOf('"',start));
-                    }
-                }
-                else if(name!=null && line.startsWith("https://")) {
-                    if(!groups.containsKey(group)) groups.put(group,new LinkedHashMap<>());
-                    groups.get(group).put(name,line);
-                    name = null;
-                }
-            }
+            Map<String,Map<String,String>> groups = M3uChannels.read(reader);
+            if (groups.isEmpty()) label("No compatible channels found in this playlist.");
             for(String category:groups.keySet()) {
                 Map<String,String> channels = groups.get(category);
                 button(category+"   ·   "+channels.size(), () -> {

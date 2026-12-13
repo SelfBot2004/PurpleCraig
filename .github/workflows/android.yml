@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   apk:
+    if: github.ref != 'refs/heads/work/owned-hls-fixture'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

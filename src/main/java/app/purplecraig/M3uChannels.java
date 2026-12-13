@@ -2,6 +2,8 @@ package app.purplecraig;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -33,7 +35,7 @@ final class M3uChannels {
                 }
                 name = title;
             } else if (name != null && !line.isEmpty() && !line.startsWith("#")) {
-                if (line.startsWith("https://")) {
+                if (isPlayableUrl(line)) {
                     if (!groups.containsKey(group)) groups.put(group, new LinkedHashMap<>());
                     groups.get(group).put(name, line);
                 }
@@ -42,6 +44,19 @@ final class M3uChannels {
             }
         }
         return groups;
+    }
+
+    private static boolean isPlayableUrl(String line) {
+        if (!line.startsWith("https://")) return false;
+        try {
+            URI url = new URI(line);
+            // Require a real HTTPS authority and never display credentials embedded in a URI.
+            int port = url.getPort();
+            return url.getHost() != null && url.getRawUserInfo() == null
+                && (port == -1 || (port > 0 && port <= 65535));
+        } catch (URISyntaxException malformed) {
+            return false;
+        }
     }
 
     private static int titleSeparator(String line) {

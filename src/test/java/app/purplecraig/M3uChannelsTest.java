@@ -43,4 +43,25 @@ public class M3uChannelsTest {
         assertFalse(data.get("Other").containsKey("First"));
         assertEquals(URL, data.get("Other").get("Next"));
     }
+    @Test public void incompleteOrMalformedHttpsDoesNotBecomeAChannel() throws Exception {
+        String[] bad = {"https://", "https:///missing-authority.m3u8", "https://example.invalid:0/live",
+            "https://example.invalid:65536/live", "https://example.invalid/white space/live",
+            "https://example.invalid/%invalid", "https://bad host/live"};
+        for (String url : bad) {
+            assertTrue(parse("#EXTINF:-1,Bad\n" + url + "\n" + URL).isEmpty());
+        }
+    }
+
+    @Test public void rejectsEmbeddedCredentialsAndKeepsFollowingIndependentRecord() throws Exception {
+        Map<String, Map<String, String>> data = parse("#EXTINF:-1,Do not show\n"
+            + "https://example-user:example-secret@media.example.invalid/live\n"
+            + "#EXTINF:-1,Safe fixture\n" + URL);
+        assertFalse(data.get("Other").containsKey("Do not show"));
+        assertEquals(URL, data.get("Other").get("Safe fixture"));
+    }
+
+    @Test public void preservesValidEncodedQueryAndExplicitPort() throws Exception {
+        String encoded = "https://media.example.invalid:8443/a%20b.m3u8?label=example%20only&count=2";
+        assertEquals(encoded, parse("#EXTINF:-1,Fixture\n" + encoded).get("Other").get("Fixture"));
+    }
 }

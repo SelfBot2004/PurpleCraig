@@ -27,7 +27,9 @@ cat > src/debug/res/xml/hls_fixture_security.xml <<'EOF'
 </network-security-config>
 EOF
 printf '%s\n' '#EXTM3U' '#EXTINF:-1 group-title="Owned HLS",Colour player fixture' \
-  'https://127.0.0.1:18443/synthetic.m3u8' > src/debug/assets/live.m3u
+  'https://127.0.0.1:18443/synthetic.m3u8' \
+  '#EXTINF:-1 group-title="Owned HLS",Unavailable player fixture' \
+  'https://127.0.0.1:18443/unavailable.m3u8' > src/debug/assets/live.m3u
 (
  cd "$f"
  ffmpeg -hide_banner -loglevel error \

@@ -93,7 +93,20 @@ def smoke():
         adb("install", "-r", apk)
         adb("shell", "am", "start", "-W", "-n", "app.purplecraig/.Home")
         tap("Live TV  ·  M3U")
-        tap("Owned HLS   ·   1")
+        tap("Owned HLS   ·   2")
+        # The loopback fixture server deliberately returns 404 for this channel.
+        old_errors = sum(entry.startswith("PURPLE_QA_ERROR=") for entry in observed_media())
+        tap("Unavailable player fixture")
+        deadline = time.monotonic() + 22
+        while time.monotonic() < deadline:
+            if sum(entry.startswith("PURPLE_QA_ERROR=") for entry in observed_media()) > old_errors:
+                break
+            time.sleep(0.35)
+        else:
+            raise AssertionError("Owned missing manifest did not signal a player error")
+        # No synthetic Back here: prove the production error handler's fallback.
+        tap("Unavailable player fixture", click=False)
+        print("PURPLE_OWNED_HLS_ERROR_PASS: failed channel returned to group", flush=True)
         tap("Colour player fixture")
         seen = []
         bounds = None
